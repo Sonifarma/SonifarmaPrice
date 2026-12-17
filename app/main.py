@@ -13,7 +13,7 @@ from app import logs
 BASE=Path(__file__).resolve().parent.parent
 if os.getenv('PRICE_LOG','1')!='0':logs.setup()
 log=logging.getLogger(__name__)
-app=FastAPI(title='Sonifarma Price Intelligence',version='1.8.0')
+app=FastAPI(title='Sonifarma Price Intelligence',version='1.9.0')
 app.mount('/static',StaticFiles(directory=str(BASE/'static')),name='static')
 
 def db():
@@ -161,3 +161,7 @@ app.include_router(make_competitors_router(lambda: LOCAL_DB, km))
 
 from app.online_prices import make_router as make_online_prices_router
 app.include_router(make_online_prices_router(lambda: LOCAL_DB, km))
+from app.price_history import make_router as make_price_history_router
+app.include_router(make_price_history_router(lambda: LOCAL_DB))
+from app.positioning import make_router as make_positioning_router
+app.include_router(make_positioning_router(lambda: db(), lambda: demo_rows(), lambda: mode(), lambda: LOCAL_DB))

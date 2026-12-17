@@ -447,6 +447,7 @@
     detailController?.abort();detailController=new AbortController();const token=++detailId;activeProduct=null;detailOnlineRequest++;
     $('detail-online-refresh').disabled=true;$('detail-online-sources').replaceChildren();$('detail-online-chart').replaceChildren();empty($('detail-online-rows'),'Carregando produto para consultar os sites…',5);message('detail-online-message','Carregando produto…');
     $('detail-title').textContent=item.descricao || 'Ficha do produto';$('detail-data').replaceChildren();$('detail-classes').replaceChildren();
+    detailHistoryRequest++;empty($('detail-history-rows'),'O histórico aparece depois da consulta online.',7);message('detail-history-message','');
     $('detail-remarcacao').textContent='';$('detail-market-message').textContent='';$('detail-stores').disabled=true;
     renderMarketInto([],$('detail-market-rows'),$('detail-chart'));message('detail-message','Consultando ficha do produto…');
     if(!$('product-dialog').open)$('product-dialog').showModal();
@@ -479,10 +480,42 @@
       const data=await fetchOnline({ean:/^[0-9]{8,14}$/.test(String(product.ean||''))?String(product.ean):null,descricao:product.descricao,raio:radius,centro_versao:savedCenter.versao,atualizar:force===true});
       if(token!==detailOnlineRequest||!$('product-dialog').open)return;
       renderOnline(data,'detail-online',product);
+      loadDetailHistory();
     }catch(error){if(token===detailOnlineRequest){$('detail-online-chart').replaceChildren();$('detail-online-sources').replaceChildren();empty($('detail-online-rows'),'Consulta online não concluída.',5);message('detail-online-message',error.message,true);}}
     finally{if(token===detailOnlineRequest)$('detail-online-refresh').disabled=false;}
   }
   $('detail-online-refresh').addEventListener('click',()=>loadDetailOnline(true));
+  let detailHistoryRequest=0;
+  const percent=value=>present(value)?(value>0?'+':'')+Number(value).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%':'—';
+  const when=value=>value?new Date(value).toLocaleString('pt-BR'):'—';
+  async function loadDetailHistory() {
+    const token=++detailHistoryRequest,body=$('detail-history-rows'),ean=String(activeProduct?.ean||'');
+    if(!/^[0-9]{8,14}$/.test(ean)){empty(body,'Produto sem EAN válido; histórico indisponível.',7);message('detail-history-message','');return;}
+    empty(body,'Carregando histórico…',7);
+    try{
+      const data=await json('/api/mercado/online/historico?'+new URLSearchParams({ean,dias:$('detail-history-days').value}));if(token!==detailHistoryRequest)return;
+      if(!data.resumo.length){empty(body,'Nenhuma coleta guardada neste período. As próximas consultas e a coleta agendada formam o histórico.',7);message('detail-history-message','');return;}
+      body.replaceChildren();
+      data.resumo.forEach(item=>{const row=document.createElement('tr');const name=cell(row,'');const link=document.createElement('a');link.href=item.url||'#';link.target='_blank';link.rel='noopener noreferrer';link.textContent=item.rede+(item.vendedor&&item.vendedor.toUpperCase()!==item.rede.toUpperCase()?' · '+item.vendedor:'');if(item.url)name.append(link);else name.textContent=link.textContent;
+        cell(row,money(item.atual));cell(row,money(item.menor));cell(row,money(item.maior));cell(row,percent(item.variacao_pct),item.variacao_pct<0?'good':item.variacao_pct>0?'bad':'');cell(row,String(item.mudancas)+' em '+item.coletas+' coletas');cell(row,when(item.ultima_coleta));body.append(row);});
+      message('detail-history-message',data.aviso);
+    }catch(error){if(token===detailHistoryRequest){empty(body,'Histórico indisponível.',7);message('detail-history-message',error.message,true);}}
+  }
+  $('detail-history-days').addEventListener('change',loadDetailHistory);
+  function positioningDays(){const days=Math.round(Number($('positioning-days').value));return Number.isFinite(days)&&days>=1&&days<=365?days:null;}
+  $('positioning-days').addEventListener('input',()=>{const days=positioningDays();if(days)$('positioning-csv').href='/api/posicionamento.csv?dias='+days;});
+  $('positioning-load').addEventListener('click',async()=>{
+    const days=positioningDays(),body=$('positioning-rows');if(!days){message('positioning-message','Informe de 1 a 365 dias.',true);return;}
+    $('positioning-load').disabled=true;empty(body,'Montando relatório…',8);
+    try{
+      const data=await json('/api/posicionamento?dias='+days);body.replaceChildren();
+      if(!data.itens.length)empty(body,'Nenhum preço online coletado no período. Consulte produtos ou ative a coleta agendada.',8);
+      data.itens.forEach(item=>{const row=document.createElement('tr');cell(row,(item.codigo?item.codigo+' · ':'')+(item.descricao||item.ean));cell(row,money(item.nosso_preco));cell(row,money(item.menor_concorrente));cell(row,item.fonte_menor);
+        cell(row,percent(item.diferenca_pct),item.situacao==='Acima do menor'?'bad':item.situacao==='Abaixo do menor'?'good':'');cell(row,present(item.margem_atual)?number(item.margem_atual)+'%':'—');cell(row,present(item.margem_no_menor)?number(item.margem_no_menor)+'%':'—');cell(row,item.situacao);body.append(row);});
+      message('positioning-message',data.criterio+' '+data.aviso);
+    }catch(error){empty(body,'Relatório indisponível.',8);message('positioning-message',error.message,true);}
+    finally{$('positioning-load').disabled=false;}
+  });
   function clearStores(text='Carregue os concorrentes cadastrados ou busque novas lojas no raio.') {
     storesController?.abort();storesId++;storesOffset=0;empty($('stores-rows'),text,6);$('stores-search').disabled=false;message('stores-message',text);
     $('stores-previous').disabled=true;$('stores-next').disabled=true;$('stores-page').textContent='';

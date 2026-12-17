@@ -19,7 +19,7 @@ from pydantic import BaseModel,Field
 from app.competitors import within_radius,normalized
 from app.search_center import get_center,mutation
 from app.product_search import profile,compare
-from app import composition,todo_dia,raia
+from app import composition,todo_dia,raia,price_history
 
 SOURCES={
  'drogal':{'nome':'Drogal','host':'www.drogal.com.br','nomes':{'DROGAL'},'cnpj_raiz':'54375647','vendedores':{'DROGAL'}},
@@ -134,6 +134,12 @@ def parse_offers(products,source,ean):
  return result[:20]
 
 
+def record_history(path,key,offers,timestamp):
+ # O historico nunca interrompe a consulta: falha fica so no log.
+ try:price_history.record(path,key,offers,timestamp)
+ except Exception as exc:log.warning('Historico de precos nao gravado para %s (%s: %s)',key,type(exc).__name__,str(exc)[:200])
+
+
 def failure_code(exc):
  if isinstance(exc,(raia.RaiaReadError,todo_dia.PublicDocumentError)):return exc.code
  if isinstance(exc,HTTPError):return 'HTTP '+str(exc.code)
@@ -157,6 +163,7 @@ def query_source(path,key,ean,descricao="",force=False):
   data=todo_dia.lookup(path,profile(descricao) if descricao.strip() else None,ean=ean,force=force) if source.get('adaptador')=='navegador' else catalog(source,ean)
   timestamp=min((offer['coletado_em'] for offer in data if offer.get('coletado_em')),default=now())
   with database(path) as con:con.execute('INSERT INTO catalogos_online VALUES(?,?,?,?) ON CONFLICT(fonte,ean) DO UPDATE SET coletado_em=excluded.coletado_em,ofertas=excluded.ofertas',(key,ean,timestamp,json.dumps(data,ensure_ascii=False)))
+  record_history(path,key,data,timestamp)
   return {'ofertas':data,'coletado_em':timestamp,'cache':False,'desatualizado':False,'estado':'consultado'}
  except Exception as exc:
   log.warning('Catalogo publico %s indisponivel para EAN %s (%s: %s)',key,ean,type(exc).__name__,str(exc)[:200])
@@ -214,6 +221,7 @@ def query_description(path,key,wanted,force=False):
   candidates=todo_dia.description(path,wanted,force=force) if SOURCES[key].get('adaptador')=='navegador' else description_catalog(SOURCES[key],wanted)
   timestamp=min((c['oferta']['coletado_em'] for c in candidates if c.get('oferta') and c['oferta'].get('coletado_em')),default=now())
   with database(path) as con:con.execute('INSERT INTO catalogos_descricao VALUES(?,?,?,?) ON CONFLICT(fonte,chave) DO UPDATE SET coletado_em=excluded.coletado_em,candidatos=excluded.candidatos',(key,fingerprint,timestamp,json.dumps(candidates,ensure_ascii=False)))
+  record_history(path,key,[c['oferta'] for c in candidates if c.get('oferta')],timestamp)
   return {'candidatos':candidates,'coletado_em':timestamp,'cache':False,'desatualizado':False}
  except Exception as exc:
   log.warning('Busca por descricao %s indisponivel (%s: %s)',key,type(exc).__name__,str(exc)[:200])
@@ -255,6 +263,7 @@ def query_composition(path,key,ref,force=False):
   else:offers=composition_catalog(SOURCES[key],ref)
   timestamp=min((offer['coletado_em'] for offer in offers if offer.get('coletado_em')),default=now())
   with database(path) as con:con.execute('INSERT INTO catalogos_descricao VALUES(?,?,?,?) ON CONFLICT(fonte,chave) DO UPDATE SET coletado_em=excluded.coletado_em,candidatos=excluded.candidatos',(key,fingerprint,timestamp,json.dumps(offers,ensure_ascii=False)))
+  record_history(path,key,offers,timestamp)
   return dict(ofertas=offers,coletado_em=timestamp,desatualizado=False,estado='consultado')
  except Exception as exc:
   log.warning('Composicao %s indisponivel (%s: %s)',key,type(exc).__name__,str(exc)[:200])

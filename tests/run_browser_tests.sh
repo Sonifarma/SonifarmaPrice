@@ -8,7 +8,7 @@ servidor=$!
 trap 'kill "$servidor" 2>/dev/null' EXIT
 for i in $(seq 1 30); do curl -sf http://127.0.0.1:18770/api/status > /dev/null && break; sleep 1; done
 status=0
-for teste in tests/test_competitors_layout.cjs tests/test_help_browser.cjs tests/test_product_review_browser.cjs tests/test_product_live_search_browser.cjs tests/test_manual_competitors_browser.cjs; do
+for teste in tests/test_competitors_layout.cjs tests/test_help_browser.cjs tests/test_product_review_browser.cjs tests/test_product_live_search_browser.cjs tests/test_manual_competitors_browser.cjs tests/test_history_positioning_browser.cjs; do
   echo "== $teste"
   node "$teste" || status=1
 done
