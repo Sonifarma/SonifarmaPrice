@@ -159,7 +159,7 @@ def query_source(path,key,ean,descricao="",force=False):
   with database(path) as con:con.execute('INSERT INTO catalogos_online VALUES(?,?,?,?) ON CONFLICT(fonte,ean) DO UPDATE SET coletado_em=excluded.coletado_em,ofertas=excluded.ofertas',(key,ean,timestamp,json.dumps(data,ensure_ascii=False)))
   return {'ofertas':data,'coletado_em':timestamp,'cache':False,'desatualizado':False,'estado':'consultado'}
  except Exception as exc:
-  log.warning('Catalogo publico %s indisponivel (%s)',key,type(exc).__name__)
+  log.warning('Catalogo publico %s indisponivel para EAN %s (%s: %s)',key,ean,type(exc).__name__,str(exc)[:200])
   return {'ofertas':json.loads(row['ofertas']) if row else [],'coletado_em':row['coletado_em'] if row else None,'cache':bool(row),'desatualizado':True,'estado':'indisponivel',
     'erro_codigo':failure_code(exc),'mensagem':str(exc) if isinstance(exc,todo_dia.CatalogNotReady) else 'Consulta por EAN indisponivel ('+failure_code(exc)+'). Nenhum preco novo obtido; dados anteriores, quando presentes, mantidos com a data original.'}
  finally:locks[key].release()
@@ -216,7 +216,7 @@ def query_description(path,key,wanted,force=False):
   with database(path) as con:con.execute('INSERT INTO catalogos_descricao VALUES(?,?,?,?) ON CONFLICT(fonte,chave) DO UPDATE SET coletado_em=excluded.coletado_em,candidatos=excluded.candidatos',(key,fingerprint,timestamp,json.dumps(candidates,ensure_ascii=False)))
   return {'candidatos':candidates,'coletado_em':timestamp,'cache':False,'desatualizado':False}
  except Exception as exc:
-  log.warning('Busca por descricao %s indisponivel (%s)',key,type(exc).__name__)
+  log.warning('Busca por descricao %s indisponivel (%s: %s)',key,type(exc).__name__,str(exc)[:200])
   return {'candidatos':json.loads(row['candidatos']) if row else [],'coletado_em':row['coletado_em'] if row else None,'cache':bool(row),'desatualizado':True,'erro_codigo':failure_code(exc),'mensagem':'Busca por descricao indisponivel ('+failure_code(exc)+'). Resultados anteriores, quando presentes, mantem a data original.'}
  finally:locks[key].release()
 
@@ -257,7 +257,7 @@ def query_composition(path,key,ref,force=False):
   with database(path) as con:con.execute('INSERT INTO catalogos_descricao VALUES(?,?,?,?) ON CONFLICT(fonte,chave) DO UPDATE SET coletado_em=excluded.coletado_em,candidatos=excluded.candidatos',(key,fingerprint,timestamp,json.dumps(offers,ensure_ascii=False)))
   return dict(ofertas=offers,coletado_em=timestamp,desatualizado=False,estado='consultado')
  except Exception as exc:
-  log.warning('Composicao %s indisponivel (%s)',key,type(exc).__name__)
+  log.warning('Composicao %s indisponivel (%s: %s)',key,type(exc).__name__,str(exc)[:200])
   return dict(ofertas=json.loads(row['candidatos']) if row else [],coletado_em=row['coletado_em'] if row else None,desatualizado=True,estado='indisponivel')
  finally:locks[key].release()
 

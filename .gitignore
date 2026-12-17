@@ -29,3 +29,8 @@ backups/
 
 # Rascunhos e referencias locais
 work/
+
+# Logs do servidor e dependencias de CI
+logs/
+.ci/
+servidor-teste.log
