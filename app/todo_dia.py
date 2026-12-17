@@ -7,7 +7,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from urllib.robotparser import RobotFileParser
 from xml.etree import ElementTree as ET
-from app.product_search import profile,compare,text
+from app.product_search import profile,compare,text,has_word
 from app import composition
 
 HOST='www.drogariatododia.com'
@@ -210,7 +210,7 @@ def rank_urls(products,wanted,limit=8):
  ranked=[]
  for product in products:
   title=product['titulo']+' '+product['slug'];expanded=text(title)
-  if any(not re.search(r'\b'+re.escape(word)+r'\b',expanded) for word in keys):continue
+  if any(not has_word(word,expanded) for word in keys):continue
   actual=profile(title)
   score=sum(5 for k in ['doses','quantidade','forma'] if wanted[k] and wanted[k]==actual[k])
   if wanted.get('fabricante') and wanted['fabricante'] in expanded:score+=8

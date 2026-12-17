@@ -1,9 +1,9 @@
 const assert=require('node:assert/strict');
-const {chromium}=require('playwright');
-(async()=>{const browser=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox']});try{
+const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
+(async()=>{const browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE||'/usr/bin/chromium',args:['--no-sandbox']});try{
 const page=await browser.newPage({viewport:{width:1500,height:1000}});const errors=[];page.on('pageerror',e=>errors.push(e.message));
 const queries=[];page.on('request',r=>{if(r.url().includes('/api/revisao/produtos?'))queries.push(new URL(r.url()).searchParams);});
-await page.goto('http://127.0.0.1:18770');await page.locator('#shown').filter({hasText:'100'}).waitFor();
+await page.goto(process.env.TEST_URL||'http://127.0.0.1:18770');await page.locator('#shown').filter({hasText:'100'}).waitFor();
 assert.equal(await page.locator('#search-mode').count(),0);
 await page.locator('#only-review').uncheck();await page.locator('#search').click();await page.locator('#product-scroll[aria-busy=false]').waitFor();
 async function search(text,expected){const response=page.waitForResponse(r=>r.url().includes('/api/revisao/produtos?')&&new URL(r.url()).searchParams.get('q')===text);await page.locator('#q').fill(text);await response;await page.locator('#rows').filter({hasText:expected}).waitFor();assert.equal(queries.at(-1).get('modo'),'produto');assert.equal(queries.at(-1).get('offset'),'0');}

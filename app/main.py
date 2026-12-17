@@ -7,9 +7,13 @@ from dotenv import load_dotenv
 load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 from fastapi.responses import HTMLResponse,StreamingResponse
 from fastapi.staticfiles import StaticFiles
+import logging
+from app import logs
 
 BASE=Path(__file__).resolve().parent.parent
-app=FastAPI(title='Sonifarma Price Intelligence',version='1.7.16')
+if os.getenv('PRICE_LOG','1')!='0':logs.setup()
+log=logging.getLogger(__name__)
+app=FastAPI(title='Sonifarma Price Intelligence',version='1.9.0')
 app.mount('/static',StaticFiles(directory=str(BASE/'static')),name='static')
 
 def db():
@@ -54,7 +58,9 @@ def products(q:str='',limit:int=Query(100,ge=1,le=500),offset:int=Query(0,ge=0))
    for k,v in r.items():
     if isinstance(v,Decimal):r[k]=float(v)
   return {'items':data,'total':None,'demo':False}
- except Exception as ex:raise HTTPException(503,'Falha na consulta ao Alpha7. Confira conexão, permissões, status e nomes das colunas. Detalhes técnicos no log do servidor.') from ex
+ except Exception as ex:
+  log.exception('Falha na consulta de produtos Alpha7')
+  raise HTTPException(503,'Falha na consulta ao Alpha7. Confira conexão, permissões, status e nomes das colunas. Detalhes técnicos no log do servidor.') from ex
 @app.get('/api/diagnostic')
 def diagnostic():
  if mode()=='demo':return {'mode':'demo','tables':['produto','embalagem','custoproduto','estoque','venda','itemvenda'],'message':'Modo demonstração: não há conexão com ERP.'}
@@ -63,7 +69,9 @@ def diagnostic():
    with conn.cursor() as cur:
     cur.execute("SELECT table_name,column_name FROM information_schema.columns WHERE table_schema=current_schema() AND table_name=ANY(%s) ORDER BY table_name,ordinal_position",(['produto','embalagem','custoproduto','estoque','venda','itemvenda'],));rows=cur.fetchall()
   return {'mode':'postgres','columns':[{'table':t,'column':c} for t,c in rows]}
- except Exception as ex:raise HTTPException(503,'Não foi possível consultar o esquema do Alpha7.') from ex
+ except Exception as ex:
+  log.exception('Falha no diagnostico do esquema Alpha7')
+  raise HTTPException(503,'Não foi possível consultar o esquema do Alpha7.') from ex
 
 
 # V1.1: pesquisa por raio em observações importadas, sem escrita no Alpha7.
@@ -92,7 +100,9 @@ async def market_import(arquivo:UploadFile=File(...)):
  if len(raw)>2_000_000:raise HTTPException(413,'Arquivo excede 2 MB')
  try:
   txt=raw.decode('utf-8-sig'); rows=list(csv.DictReader(io.StringIO(txt),delimiter=';'))
- except Exception:raise HTTPException(400,'CSV inválido. Use UTF-8 e separador ponto e vírgula.')
+ except Exception as ex:
+  log.warning('CSV de observacoes recusado (%s)',type(ex).__name__)
+  raise HTTPException(400,'CSV inválido. Use UTF-8 e separador ponto e vírgula.') from ex
  if len(rows)>5000:raise HTTPException(400,'Máximo de 5000 registros por arquivo')
  expected={'ean','grupo','estabelecimento','latitude','longitude','preco','coletado_em','fonte','condicao'}
  if not rows or not expected.issubset(set(rows[0])):raise HTTPException(400,'Cabeçalhos obrigatórios: '+', '.join(sorted(expected)))
@@ -151,3 +161,7 @@ app.include_router(make_competitors_router(lambda: LOCAL_DB, km))
 
 from app.online_prices import make_router as make_online_prices_router
 app.include_router(make_online_prices_router(lambda: LOCAL_DB, km))
+from app.price_history import make_router as make_price_history_router
+app.include_router(make_price_history_router(lambda: LOCAL_DB))
+from app.positioning import make_router as make_positioning_router
+app.include_router(make_positioning_router(lambda: db(), lambda: demo_rows(), lambda: mode(), lambda: LOCAL_DB))
