@@ -1,0 +1,52 @@
+name: Testes
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  testes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      TZ: UTC
+      PRICE_LOG: '0'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+
+      - name: Dependencias Python
+        run: python -m pip install -r requirements.txt -r requirements-dev.txt
+
+      - name: Testes Python (sem internet)
+        run: python -m pytest -q tests
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Dependencias dos testes de navegador
+        run: |
+          npm install --no-save --prefix .ci playwright@1 @electric-sql/pglite@0
+          npx --prefix .ci playwright install --with-deps chromium
+          echo "PLAYWRIGHT_MODULE=$GITHUB_WORKSPACE/.ci/node_modules/playwright" >> "$GITHUB_ENV"
+          echo "PGLITE_MODULE=$GITHUB_WORKSPACE/.ci/node_modules/@electric-sql/pglite" >> "$GITHUB_ENV"
+          echo "CHROMIUM_EXECUTABLE=$(node -e "console.log(require('$GITHUB_WORKSPACE/.ci/node_modules/playwright').chromium.executablePath())")" >> "$GITHUB_ENV"
+
+      - name: Teste SQL (PostgreSQL simulado)
+        env:
+          PYTHON_EXECUTABLE: python
+        run: node tests/test_product_review_sql.cjs
+
+      - name: Testes de navegador
+        env:
+          PYTHON_EXECUTABLE: python
+        run: bash tests/run_browser_tests.sh
