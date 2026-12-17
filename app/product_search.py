@@ -4,7 +4,9 @@ import unicodedata
 
 ALIASES={'SAB':'SABONETE','INF':'INFANTIL','GLIC':'GLICERINA','GLICER':'GLICERINA','AMP':'AMPOLAS','AMPS':'AMPOLAS','AMPOLA':'AMPOLAS','FLACONETE':'FLACONETES','GTS':'GOTAS','FRD':'FRALDA','GERIA':'GERIATRICA','GERIAT':'GERIATRICA','CLAS':'CLASSICA',
  'CPS':'CAPSULAS','UNIAOQ':'UNIAO QUIMICA','UNIAOQUIMICA':'UNIAO QUIMICA','CAP':'CAPSULAS','CAPS':'CAPSULAS','CAPSULA':'CAPSULAS','CP':'COMPRIMIDOS','CPR':'COMPRIMIDOS','CPRS':'COMPRIMIDOS','COMP':'COMPRIMIDOS','COMPRIMIDO':'COMPRIMIDOS',
- 'UN':'UNIDADES','UND':'UNIDADES','UNID':'UNIDADES','UNIDS':'UNIDADES','MEDL':'MEDLEY','MOME':'MOMENTA'}
+ 'UN':'UNIDADES','UND':'UNIDADES','UNID':'UNIDADES','UNIDS':'UNIDADES','MEDL':'MEDLEY','MOME':'MOMENTA','LIQ':'LIQUIDO','SB':'SABOR'}
+# Nomes de versao equivalentes entre catalogos: Todo Dia usa SB REGULAR para a versao tradicional.
+EQUIVALENTS={'TRADICIONAL':('TRADICIONAL','REGULAR','ORIGINAL')}
 MAKERS={'UNIAO QUIMICA','MEDLEY','MOMENTA','EUROFARMA','EMS','CIMED','GERMED','TEUTO','ACHE','PRATI','NEO QUIMICA','GLOBO','BIOSSINTETICA','BIOSINTETICA'}
 
 def text(value):
@@ -12,6 +14,10 @@ def text(value):
  value=re.sub(r'(\d)([A-Z])',r'\1 \2',value)
  value=re.sub(r'[^A-Z0-9.,/ ]',' ',value)
  return ' '.join(ALIASES.get(word,word) for word in value.split())
+
+
+def has_word(word,value):
+ return any(re.search(r'\b'+re.escape(option)+r'\b',value) for option in EQUIVALENTS.get(word,(word,)))
 
 
 def profile(value):
@@ -38,7 +44,7 @@ def profile(value):
   if maker:rest=re.sub(r'\b'+re.escape(maker)+r'\b',' ',rest)
   rest=re.sub(r'\b\d+(?:[.,]\d+)?\s*(?:MCG|MG|ML|G)(?:\s*/\s*ML)?\b',' ',rest)
   rest=re.sub(r'\b\d+\s*(?:CAPSULAS|COMPRIMIDOS|UNIDADES|SACHES|AMPOLAS|FLACONETES)\b',' ',rest)
-  stop={'GEN','GENERICO','COM','DE','DA','DO','C','CLASSICA','GERIATRICA','MOLE','MOLES','CAPSULAS','COMPRIMIDOS','UNIDADES','SACHES','AMPOLAS','FLACONETES','GOTAS'}|MAKERS
+  stop={'GEN','GENERICO','COM','DE','DA','DO','C','CLASSICA','GERIATRICA','MOLE','MOLES','SABOR','CAPSULAS','COMPRIMIDOS','UNIDADES','SACHES','AMPOLAS','FLACONETES','GOTAS'}|MAKERS
   core=[w for w in rest.split() if len(w)>=3 and w not in stop and not w.isdigit()][:4]
  query='cotidian' if core==['COTIDIAN','FRALDA'] else ' '.join(core)
  if doses:query+=' '+doses[0].lower()
@@ -51,7 +57,9 @@ def profile(value):
 def compare(wanted,title,brand=''):
  actual=profile(title);joined=text(title+' '+brand);pending=[];checks=[]
  if 'SABONETE' in wanted['principais'] and any(re.fullmatch(r'\d+(?:[.,]\d+)?G',dose) for dose in wanted['doses']) and actual['volumes_ml'] and not actual['doses']:return None
- if not wanted['principais'] or any(not re.search(r'\b'+re.escape(w)+r'\b',joined) for w in wanted['principais']):return None
+ if not wanted['principais'] or any(not has_word(w,joined) for w in wanted['principais']):return None
+ for w in wanted['principais']:
+  if w in EQUIVALENTS and not re.search(r'\b'+w+r'\b',joined):checks.append('Versao '+w.capitalize()+' confere pelo nome equivalente')
  for key,label in [('doses','Dosagem'),('quantidade','Quantidade'),('forma','Apresentacao'),('tamanho','Tamanho'),('volumes_ml','Volume')]:
   required=wanted.get(key);found=actual.get(key)
   if not required:continue
